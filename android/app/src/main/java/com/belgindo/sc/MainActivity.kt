@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -97,6 +98,7 @@ private data class PendingLocation(
 private sealed interface Screen {
     data object Loading : Screen
     data object Login : Screen
+    data object Register : Screen
     data class Pending(val emp: Employee) : Screen
     data class Invited(val emp: Employee) : Screen
     data class FaceReady(val emp: Employee) : Screen
@@ -161,6 +163,11 @@ private fun AppRoot(activity: Activity) {
     var permissionHistory by remember { mutableStateOf<List<PermissionRecord>>(emptyList()) }
     var pendingLoc by remember { mutableStateOf<PendingLocation?>(null) }
     var showFaceConsent by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf(Draft()) }
+    var ktpRaw by remember { mutableStateOf("") }
+    var ktpImage by remember { mutableStateOf<Bitmap?>(null) }
+    var ktpBusy by remember { mutableStateOf(false) }
+    var ktpWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
 
     suspend fun loadHome(emp: Employee) {
         try {
@@ -185,7 +192,7 @@ private fun AppRoot(activity: Activity) {
                 Reminders.setUid(ctx, u.uid)
                 when {
                     rejection != null -> screen = Screen.Rejected(rejection)
-                    e == null -> screen = Screen.Unregistered(u.email)
+                    e == null -> { draft = draft.copy(name = draft.name.ifBlank { u.displayName ?: "" }); screen = Screen.Register }
                     e.status == "pending" -> screen = Screen.Pending(e)
                     e.status == "invited" -> screen = Screen.Invited(e)
                     e.status == "face_ready" -> screen = Screen.FaceReady(e)
@@ -230,6 +237,63 @@ private fun AppRoot(activity: Activity) {
             refresh()
         } catch (e: Exception) { notice = "Login Google gagal: ${e.message}" }
         busy = false
+    }
+
+    fun onKtpPicked(bmp: Bitmap) = scope.launch {
+        ktpBusy = true
+        try {
+            val res = KtpScanner.scan(bmp)
+            val k = res.data
+            ktpImage = res.upright
+            ktpWarnings = k.warnings
+            // isi dari KTP hanya untuk bagian yang terbaca; yang tidak terbaca dibiarkan seperti sebelumnya
+            ktpRaw = res.rawText
+            // KTP menjadi sumber utama: kolom yang terbaca MENIMPA isian sebelumnya
+            draft = draft.copy(
+                nik = k.nik.ifBlank { draft.nik },
+                name = if (k.name.isNotBlank()) NameFmt.title(k.name) else draft.name,
+                birthPlace = k.birthPlace.ifBlank { draft.birthPlace },
+                birth = if (k.birthDate.isNotBlank()) k.birthDate.replace('-', '/') else draft.birth,
+                gender = k.gender.ifBlank { draft.gender },
+                religion = k.religion.ifBlank { draft.religion },
+                address = k.addressBlock().ifBlank { draft.address },
+                nikConfirmed = false
+            )
+        } catch (e: Exception) {
+            ktpImage = bmp
+            ktpWarnings = listOf("Gagal membaca KTP otomatis (${e.message}). Isi data secara manual.")
+        } finally { ktpBusy = false }
+    }
+
+    fun submitRegistration() = scope.launch {
+        val u = Repo.user ?: return@launch
+        val ktp = ktpImage
+        if (ktp == null) { notice = "Foto KTP belum ada. Kembali ke formulir dan pilih atau ambil foto KTP."; return@launch }
+        busy = true
+        try {
+            Repo.createEmployee(u.uid, mapOf(
+                "name" to NameFmt.title(draft.name.trim()), "email" to (u.email ?: ""), "phone" to draft.phone.trim(),
+                "address" to draft.address.trim(), "birthDate" to (validBirth(draft.birth) ?: draft.birth.trim()),
+                "nik" to draft.nik.trim(), "birthPlace" to draft.birthPlace.trim(), "gender" to draft.gender,
+                "religion" to draft.religion.trim(), "nikConfirmedMismatch" to draft.nikConfirmed,
+                "education" to mapOf("level" to draft.educationLevel.trim(), "schoolName" to draft.schoolName.trim(), "schoolCity" to draft.schoolCity.trim(), "graduationYear" to draft.graduationYear.trim()),
+                "workHistory" to listOf(
+                    mapOf("company" to draft.work1Company.trim(), "position" to draft.work1Position.trim(), "duration" to draft.work1Duration.trim(), "exitYear" to draft.work1ExitYear.trim(), "reason" to draft.work1Reason.trim()),
+                    mapOf("company" to draft.work2Company.trim(), "position" to draft.work2Position.trim(), "duration" to draft.work2Duration.trim(), "exitYear" to draft.work2ExitYear.trim(), "reason" to draft.work2Reason.trim()),
+                    mapOf("company" to draft.work3Company.trim(), "position" to draft.work3Position.trim(), "duration" to draft.work3Duration.trim(), "exitYear" to draft.work3ExitYear.trim(), "reason" to draft.work3Reason.trim())
+                ).filter { row -> row.values.any { it.toString().isNotBlank() } },
+                "registrationConsent" to draft.registrationConsent,
+                "ktpBase64" to android.util.Base64.encodeToString(PhotoStorage.toJpeg(ktp, 1280, 80), android.util.Base64.NO_WRAP), "position" to "Security", "status" to "pending",
+                "workStart" to "08:00", "workEnd" to "16:00", "deviceId" to androidId()
+            ))
+            ktpImage = null
+            ktpRaw = ""
+            draft = Draft()
+            refresh()
+            notice = "Pendaftaran berhasil dikirim untuk diperiksa HR dengan jabatan Security. Belum ada data biometrik wajah yang diambil. Tunggu kabar HR mengenai tahap selanjutnya."
+        } catch (e: Exception) {
+            notice = "Pendaftaran gagal dikirim. Silakan periksa koneksi dan coba kembali."
+        } finally { busy = false }
     }
 
     fun confirmFaceConsent() = scope.launch {
@@ -448,6 +512,8 @@ private fun AppRoot(activity: Activity) {
                 CircularProgressIndicator(color = Teal)
             }
             Screen.Login -> LoginScreen(busy = busy, onLogin = { googleSignIn() })
+            Screen.Register -> RegisterForm(draft, { draft = it }, ktpImage, ktpBusy, ktpWarnings, ktpRaw,
+                onKtpPicked = { b -> onKtpPicked(b) }, onSubmit = { submitRegistration() }, onLogout = { signOut() })
             is Screen.Unregistered -> Centered(
                 "Akun Belum Terhubung",
                 "Akun Google ${s.email ?: ""} belum terdaftar sebagai akun Security PT. Belgindo Raya. Hubungi HR untuk mengaktifkan akun Anda di Portal SC."

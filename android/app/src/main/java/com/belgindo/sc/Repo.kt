@@ -130,6 +130,12 @@ object Repo {
         Api.call("batal_daftar")
     }
 
+    /** Mengirim pendaftaran karyawan baru (status pending, menunggu persetujuan HR). */
+    suspend fun createEmployee(uid: String, data: Map<String, Any?>) {
+        val payload = JSONObject(data)
+        Api.call("daftar", payload)
+    }
+
     /** Foto master diunggah dahulu, lalu embedding disimpan oleh Function Appwrite. */
     suspend fun registerFace(uid: String, embedding: List<Float>, masterPhoto: String, spoofScore: Double) {
         require(embedding.size == Employee.DIM * 3) { "Templat wajah tidak lengkap." }
