@@ -30,6 +30,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import java.io.File
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 /** Isian pendaftaran karyawan absensi manual (dipindai dari KTP). birth berformat dd/MM/yyyy. */
 internal data class ManualDraft(
@@ -93,6 +94,7 @@ internal fun DaftarManualDialog(
     onDismiss: () -> Unit
 ) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var d by remember { mutableStateOf(ManualDraft()) }
     var ktp by remember { mutableStateOf<Bitmap?>(null) }
     var ktpBusy by remember { mutableStateOf(false) }
@@ -102,9 +104,10 @@ internal fun DaftarManualDialog(
     var readError by remember { mutableStateOf<String?>(null) }
     var camUri by remember { mutableStateOf<Uri?>(null) }
 
-    fun onKtpPicked(bmp: Bitmap) {
+    fun onKtpPicked(bmp: Bitmap) = scope.launch {
         ktpBusy = true
         readError = null
+        ktp = bmp // tampilkan langsung foto yang dipilih; diganti versi tegak bila OCR berhasil
         try {
             val res = KtpScanner.scan(bmp)
             val k = res.data
@@ -121,7 +124,6 @@ internal fun DaftarManualDialog(
                 nikConfirmed = false
             )
         } catch (e: Exception) {
-            ktp = bmp
             ktpWarnings = listOf("Gagal membaca KTP otomatis (${e.message}). Isi data secara manual.")
         } finally { ktpBusy = false }
     }
@@ -176,9 +178,10 @@ internal fun DaftarManualDialog(
                     "Karyawan tanpa HP dicatat lewat pindai KTP. Data masuk ke daftar tunggu HR untuk dilengkapi jabatan dan jadwal kerja.",
                     color = Muted, style = MaterialTheme.typography.bodySmall
                 )
-                if (ktp != null) {
+                val ktpBmp = ktp
+                if (ktpBmp != null) {
                     Image(
-                        ktp.asImageBitmap(), contentDescription = "Foto KTP", contentScale = ContentScale.Fit,
+                        ktpBmp.asImageBitmap(), contentDescription = "Foto KTP", contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp).background(Color(0xFFF1F5F8), RoundedCornerShape(12.dp))
                     )
                 }
@@ -260,7 +263,7 @@ internal fun DaftarManualDialog(
             }
         },
         confirmButton = {
-            TextButton(onSubmit, enabled = ok) { Text(if (busy) "Mengirim…" else "Kirim ke HR") }
+            TextButton({ val bmp = ktp; if (bmp != null) onSubmit(d, bmp) }, enabled = ok) { Text(if (busy) "Mengirim…" else "Kirim ke HR") }
         },
         dismissButton = {
             TextButton({ if (!busy) onDismiss() }, enabled = !busy) { Text("Batal") }

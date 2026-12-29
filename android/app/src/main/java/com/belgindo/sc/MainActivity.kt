@@ -930,7 +930,7 @@ private fun HomeScreen(
                     goToManual = { navigateToTab(1) },
                     onOpenNotice = { n -> selectedNotice = n; val nid = noticeId(n); if (n["read"] != true && nid.isNotBlank()) { notices = notices.map { if (noticeId(it) == nid) it + ("read" to true) else it }; scope.launch { runCatching { Repo.markNotificationRead(nid) } } } }
                 )
-                1 -> ManualTab(emp = emp, visible = selectedTab == 1, floatingNotice = { floatingNotice = it })
+                1 -> ManualTab(emp = emp, visible = selectedTab == 1, floatingNotice = floatingNotice)
                 2 -> SayaTab(
                     emp = emp, today = today, history = history, permissions = permissions,
                     onIn = onIn, onOut = onOut, onRequest = onRequest, onLogout = onLogout
@@ -954,7 +954,7 @@ private fun HomeScreen(
     selectedNotice?.let { n ->
         AlertDialog(
             onDismissRequest = { selectedNotice = null },
-            title = { Text(n["judul"]?.toString().ifBlank { "Pemberitahuan" }, color = Navy, fontWeight = FontWeight.Bold) },
+            title = { Text(n["judul"]?.toString().orEmpty().ifBlank { "Pemberitahuan" }, color = Navy, fontWeight = FontWeight.Bold) },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(n["waktu"]?.toString() ?: "", color = Muted, style = MaterialTheme.typography.bodySmall)
                 Text(n["isi"]?.toString() ?: "", color = Ink)
@@ -970,7 +970,7 @@ private fun HomeScreen(
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     noticePopup.forEach { n ->
                         Column(Modifier.fillMaxWidth().background(Warm, androidx.compose.foundation.shape.RoundedCornerShape(9.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(n["judul"]?.toString().ifBlank { "Pemberitahuan" }, color = Navy, fontWeight = FontWeight.SemiBold)
+                            Text(n["judul"]?.toString().orEmpty().ifBlank { "Pemberitahuan" }, color = Navy, fontWeight = FontWeight.SemiBold)
                             Text(if (noticePopupExpanded) n["isi"]?.toString().orEmpty() else n["isi"]?.toString().orEmpty().take(140), color = Ink, style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -1014,14 +1014,14 @@ private fun OnlineTab(
         }
     }
     val scheduleDate = LocalDate.now(Config.ZONE)
-    val query = search.trim().casefold()
+    val query = search.trim().lowercase()
     val list = remember(rows, query, sortIdx) {
-        var l = rows.filter { query.isBlank() || it.name.casefold().contains(query) || it.divisi.casefold().contains(query) }
+        var l = rows.filter { query.isBlank() || it.name.lowercase().contains(query) || it.divisi.lowercase().contains(query) }
         l = when (sortIdx) {
-            1 -> l.sortedByDescending { it.name.casefold() }
-            2 -> l.sortedWith(compareByDescending<ScOnlinePerson> { it.hadir }.thenBy { it.name.casefold() })
-            3 -> l.sortedWith(compareBy<ScOnlinePerson> { it.hadir }.thenBy { it.name.casefold() })
-            else -> l.sortedBy { it.name.casefold() }
+            1 -> l.sortedByDescending { it.name.lowercase() }
+            2 -> l.sortedWith(compareByDescending<ScOnlinePerson> { it.hadir }.thenBy { it.name.lowercase() })
+            3 -> l.sortedWith(compareBy<ScOnlinePerson> { it.hadir }.thenBy { it.name.lowercase() })
+            else -> l.sortedBy { it.name.lowercase() }
         }
         l
     }

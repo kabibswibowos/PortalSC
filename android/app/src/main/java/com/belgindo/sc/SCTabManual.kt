@@ -136,13 +136,13 @@ internal fun ManualTab(
         }
     }
 
-    val query = search.trim().casefold()
+    val query = search.trim().lowercase()
     val list = remember(rows, query, sortIdx) {
-        var l = rows.filter { query.isBlank() || it.name.casefold().contains(query) || it.divisi.casefold().contains(query) }
+        var l = rows.filter { query.isBlank() || it.name.lowercase().contains(query) || it.divisi.lowercase().contains(query) }
         l = when (sortIdx) {
-            1 -> l.sortedWith(compareByDescending<ScPerson> { it.belumDirekap }.thenBy { it.name.casefold() })
-            2 -> l.sortedWith(compareBy<ScPerson> { if (it.izinTerlambat) 0 else 1 }.thenBy { it.name.casefold() })
-            else -> l.sortedBy { it.name.casefold() }
+            1 -> l.sortedWith(compareByDescending<ScPerson> { it.belumDirekap }.thenBy { it.name.lowercase() })
+            2 -> l.sortedWith(compareBy<ScPerson> { if (it.izinTerlambat) 0 else 1 }.thenBy { it.name.lowercase() })
+            else -> l.sortedBy { it.name.lowercase() }
         }
         l
     }
@@ -150,7 +150,7 @@ internal fun ManualTab(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(color = Color(0xFFE7F5F2), shape = RoundedCornerShape(12.dp)) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Penanda manual — jam resmi di Amano", color = Teal, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                Text("Absensi manual", color = Teal, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                 Text(
                     "Toggle hanya penegasan bahwa karyawan benar-benar hadir/pulang. Masuk terbuka 1 jam sebelum shift, pulang terbuka 5 menit sebelum jam pulang, terkunci setelah ditekan. Batas lembur: $batasLembur menit setelah jam pulang.",
                     color = Ink, style = MaterialTheme.typography.bodySmall
