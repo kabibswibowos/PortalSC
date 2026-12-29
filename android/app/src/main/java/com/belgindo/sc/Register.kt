@@ -33,12 +33,11 @@ import java.time.LocalDate
 /**
  * Isian pendaftaran karyawan (mekanisme sama dengan Portal BR). Sebagian besar terisi
  * dari pindai KTP. birth berformat dd/MM/yyyy; address = satu kolom 5 baris.
- * Bedanya Portal SC: jabatan langsung default "Security" dan kolom agama wajib
- * (server memeriksa religion; terisi otomatis bila terbaca dari KTP).
+ * Portal SC menggunakan alur pendaftaran yang sama; jabatan langsung default "Security".
  */
 internal data class Draft(
     val name: String = "", val phone: String = "", val address: String = "", val birth: String = "",
-    val nik: String = "", val birthPlace: String = "", val gender: String = "", val religion: String = "",
+    val nik: String = "", val birthPlace: String = "", val gender: String = "",
     val nikConfirmed: Boolean = false,
     val educationLevel: String = "", val schoolName: String = "", val schoolCity: String = "", val graduationYear: String = "",
     val work1Company: String = "", val work1Position: String = "", val work1Duration: String = "", val work1ExitYear: String = "", val work1Reason: String = "",
@@ -133,7 +132,6 @@ internal fun RegisterForm(
         if (birthIso == null) add("tanggal lahir (dd/mm/yyyy)")
         if (d.address.isBlank()) add("alamat")
         if (d.phone.isBlank()) add("nomor telepon / WhatsApp")
-        if (d.religion.isBlank()) add("agama")
     }
     val ok = missing.isEmpty() && !ktpBusy
     val educationOk = d.educationLevel.isNotBlank() && d.schoolName.isNotBlank() && d.schoolCity.isNotBlank() && d.graduationYear.length == 4
@@ -231,19 +229,6 @@ internal fun RegisterForm(
                             .clickable { set(d.copy(gender = g)) },
                         contentAlignment = Alignment.Center
                     ) { Text(g, color = if (sel) Color.White else Navy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall) }
-                }
-            }
-            Text("Agama", color = Muted, style = MaterialTheme.typography.labelMedium)
-            for (baris in listOf(listOf("ISLAM", "KRISTEN", "KATOLIK"), listOf("HINDU", "BUDDHA", "KONGHUCU"))) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (g in baris) {
-                        val sel = d.religion == g
-                        Box(
-                            Modifier.weight(1f).height(44.dp).background(if (sel) Teal else Color(0xFFF1F5F8), RoundedCornerShape(12.dp))
-                                .clickable { set(d.copy(religion = g)) },
-                            contentAlignment = Alignment.Center
-                        ) { Text(g, color = if (sel) Color.White else Navy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall) }
-                    }
                 }
             }
             OutlinedTextField(

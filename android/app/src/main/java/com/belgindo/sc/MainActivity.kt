@@ -193,11 +193,11 @@ private fun AppRoot(activity: Activity) {
                 when {
                     rejection != null -> screen = Screen.Rejected(rejection)
                     e == null -> { draft = draft.copy(name = draft.name.ifBlank { u.displayName ?: "" }); screen = Screen.Register }
+                    !e.isSecurity -> screen = Screen.Unregistered(u.email)
                     e.status == "pending" -> screen = Screen.Pending(e)
                     e.status == "invited" -> screen = Screen.Invited(e)
                     e.status == "face_ready" -> screen = Screen.FaceReady(e)
                     !e.active -> screen = Screen.Pending(e)
-                    !e.isSecurity -> screen = Screen.Unregistered(u.email)
                     else -> { Reminders.saveSchedule(ctx, e.workStart, e.workEnd, e.shiftLabel, e.workDays); PushMessaging.sync(ctx); loadHome(e); screen = Screen.Home(e) }
                 }
             } catch (e: Exception) {
@@ -255,7 +255,6 @@ private fun AppRoot(activity: Activity) {
                 birthPlace = k.birthPlace.ifBlank { draft.birthPlace },
                 birth = if (k.birthDate.isNotBlank()) k.birthDate.replace('-', '/') else draft.birth,
                 gender = k.gender.ifBlank { draft.gender },
-                religion = k.religion.ifBlank { draft.religion },
                 address = k.addressBlock().ifBlank { draft.address },
                 nikConfirmed = false
             )
@@ -275,7 +274,7 @@ private fun AppRoot(activity: Activity) {
                 "name" to NameFmt.title(draft.name.trim()), "email" to (u.email ?: ""), "phone" to draft.phone.trim(),
                 "address" to draft.address.trim(), "birthDate" to (validBirth(draft.birth) ?: draft.birth.trim()),
                 "nik" to draft.nik.trim(), "birthPlace" to draft.birthPlace.trim(), "gender" to draft.gender,
-                "religion" to draft.religion.trim(), "nikConfirmedMismatch" to draft.nikConfirmed,
+                "nikConfirmedMismatch" to draft.nikConfirmed,
                 "education" to mapOf("level" to draft.educationLevel.trim(), "schoolName" to draft.schoolName.trim(), "schoolCity" to draft.schoolCity.trim(), "graduationYear" to draft.graduationYear.trim()),
                 "workHistory" to listOf(
                     mapOf("company" to draft.work1Company.trim(), "position" to draft.work1Position.trim(), "duration" to draft.work1Duration.trim(), "exitYear" to draft.work1ExitYear.trim(), "reason" to draft.work1Reason.trim()),
