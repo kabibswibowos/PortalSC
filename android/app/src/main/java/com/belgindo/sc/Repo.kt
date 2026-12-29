@@ -130,6 +130,13 @@ object Repo {
         Api.call("batal_daftar")
     }
 
+    /** Konfirmasi kehadiran undangan interview dari HR. */
+    suspend fun respondInterview(attending: Boolean, reason: String = "") {
+        val body = JSONObject().put("jawaban", if (attending) "attending" else "cannot_attend")
+        if (!attending) body.put("alasan", reason.trim())
+        Api.call("konfirmasi", body)
+    }
+
     /** Mengirim pendaftaran karyawan baru (status pending, menunggu persetujuan HR). */
     suspend fun createEmployee(uid: String, data: Map<String, Any?>) {
         val payload = JSONObject(data)

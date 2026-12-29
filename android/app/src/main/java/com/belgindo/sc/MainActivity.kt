@@ -193,10 +193,12 @@ private fun AppRoot(activity: Activity) {
                 when {
                     rejection != null -> screen = Screen.Rejected(rejection)
                     e == null -> { draft = draft.copy(name = draft.name.ifBlank { u.displayName ?: "" }); screen = Screen.Register }
+                    // Pelamar Security harus tetap dapat mengikuti alur HR sebelum
+                    // memperoleh hak akses Security. Jabatan bukan izin akses.
+                    e.status == "pending" && e.position.equals("Security", true) -> screen = Screen.Pending(e)
+                    e.status == "invited" && e.position.equals("Security", true) -> screen = Screen.Invited(e)
+                    e.status == "face_ready" && e.position.equals("Security", true) -> screen = Screen.FaceReady(e)
                     !e.isSecurity -> screen = Screen.Unregistered(u.email)
-                    e.status == "pending" -> screen = Screen.Pending(e)
-                    e.status == "invited" -> screen = Screen.Invited(e)
-                    e.status == "face_ready" -> screen = Screen.FaceReady(e)
                     !e.active -> screen = Screen.Pending(e)
                     else -> { Reminders.saveSchedule(ctx, e.workStart, e.workEnd, e.shiftLabel, e.workDays); PushMessaging.sync(ctx); loadHome(e); screen = Screen.Home(e) }
                 }
@@ -503,7 +505,7 @@ private fun AppRoot(activity: Activity) {
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Image(painter = painterResource(id = R.drawable.portal_br_logo), contentDescription = "Logo PT Belgindo Raya", modifier = Modifier.size(112.dp), contentScale = ContentScale.Fit)
+                Image(painter = painterResource(id = R.drawable.portal_sc_logo), contentDescription = "Logo PT Belgindo Raya", modifier = Modifier.size(112.dp), contentScale = ContentScale.Fit)
                 Spacer(Modifier.height(18.dp))
                 Text("Portal SC", color = Navy, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("PT. Belgindo Raya", color = Muted, style = MaterialTheme.typography.titleMedium)
@@ -527,7 +529,22 @@ private fun AppRoot(activity: Activity) {
                     catch (e: Exception) { notice = "Gagal membatalkan: ${e.message}" }
                     finally { refresh(); busy = false }
                 } })
-            is Screen.Invited -> if (showFaceConsent) AgreementScreen(office.hrContact,
+            is Screen.Invited -> if (s.emp.interviewResponse != "attending") InterviewConfirmationScreen(
+                emp = s.emp, busy = busy,
+                onAttend = { scope.launch {
+                    busy = true
+                    try { Repo.respondInterview(true); notice = "Kehadiran interview dikonfirmasi."; refresh() }
+                    catch (e: Exception) { notice = "Gagal mengirim konfirmasi: ${e.message}" }
+                    finally { busy = false }
+                } },
+                onCannotAttend = { reason -> scope.launch {
+                    busy = true
+                    try { Repo.respondInterview(false, reason); notice = "Ketidakhadiran interview telah disampaikan kepada HR."; refresh() }
+                    catch (e: Exception) { notice = "Gagal mengirim jawaban: ${e.message}" }
+                    finally { busy = false }
+                } },
+                onRefresh = { scope.launch { busy = true; refresh(); busy = false } }, onLogout = { signOut() }
+            ) else if (showFaceConsent) AgreementScreen(office.hrContact,
                 onAccept = { confirmFaceConsent() }, onBack = { showFaceConsent = false })
             else InvitationScreen(s.emp, office.hrContact, busy,
                 onEnroll = { showFaceConsent = true },
@@ -624,7 +641,7 @@ internal fun BrandHeader(subtitle: String = "AKUN SECURITY", modifier: Modifier 
             shadowElevation = 2.dp,
             modifier = Modifier.size(50.dp)
         ) {
-            FeatureArtwork(R.drawable.portal_br_logo, Modifier.padding(4.dp), "Portal SC")
+            FeatureArtwork(R.drawable.portal_sc_logo, Modifier.padding(4.dp), "Portal SC")
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Portal SC", color = Navy, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
@@ -764,7 +781,36 @@ private fun PendingScreen(contact: String, busy: Boolean, onRefresh: () -> Unit,
     }
 }
 
-/** Undangan pendaftaran wajah tanpa konfirmasi wawancara (fitur wawancara dibuang). */
+/** Konfirmasi undangan interview yang dikirim HR, sebelum tahap pendaftaran wajah. */
+@Composable
+private fun InterviewConfirmationScreen(
+    emp: Employee, busy: Boolean, onAttend: () -> Unit,
+    onCannotAttend: (String) -> Unit, onRefresh: () -> Unit, onLogout: () -> Unit
+) {
+    var showReason by remember { mutableStateOf(false) }
+    var reason by remember { mutableStateOf("") }
+    CandidateStatusPage("UNDANGAN INTERVIEW", "Anda diundang interview",
+        "HR telah menjadwalkan interview untuk lamaran Security Anda. Konfirmasikan apakah Anda dapat hadir.",
+        "", busy, onRefresh, onLogout, artwork = R.drawable.team_approval) {
+        HorizontalDivider(color = Line)
+        emp.interviewAt?.let { Text("Jadwal: ${formatLocalDateTime(it)}", color = Navy, fontWeight = FontWeight.SemiBold) }
+        if (emp.interviewNote.isNotBlank()) Text(emp.interviewNote, color = Muted)
+        Button(onAttend, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Teal), shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+            Text("Ya, saya akan hadir", fontWeight = FontWeight.Bold)
+        }
+        OutlinedButton({ showReason = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Tidak dapat hadir") }
+    }
+    if (showReason) AlertDialog(
+        onDismissRequest = { showReason = false },
+        title = { Text("Alasan tidak dapat hadir") },
+        text = { OutlinedTextField(reason, { reason = it.take(500) }, modifier = Modifier.fillMaxWidth(), minLines = 3, label = { Text("Alasan (minimal 5 karakter)") }) },
+        confirmButton = { TextButton(enabled = reason.trim().length >= 5 && !busy, onClick = { showReason = false; onCannotAttend(reason) }) { Text("Kirim") } },
+        dismissButton = { TextButton(onClick = { showReason = false }) { Text("Batal") } }
+    )
+}
+
+/** Undangan pendaftaran wajah setelah kandidat mengonfirmasi kehadiran interview. */
 @Composable
 private fun InvitationScreen(emp: Employee, contact: String, busy: Boolean, onEnroll: () -> Unit, onCancel: () -> Unit, onRefresh: () -> Unit, onLogout: () -> Unit) {
     val until = emp.faceEnrollmentUntil?.toDate()?.time ?: 0L
@@ -1100,7 +1146,7 @@ private fun OnlineTab(
                     modifier = Modifier.size(42.dp)
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.portal_br_logo),
+                        painter = painterResource(id = R.drawable.portal_sc_logo),
                         contentDescription = "Logo Portal SC",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
