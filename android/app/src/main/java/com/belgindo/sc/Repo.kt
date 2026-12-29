@@ -3,7 +3,6 @@ package com.belgindo.sc
 import android.util.Base64
 import android.content.Context
 import java.util.UUID
-import io.appwrite.enums.OAuthProvider
 import io.appwrite.exceptions.AppwriteException
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,7 +25,7 @@ object Repo {
     }
 
     suspend fun googleSignIn(activity: androidx.activity.ComponentActivity) {
-        Api.account.createOAuth2Session(activity, OAuthProvider.GOOGLE)
+        OAuth.google(activity)
         loadUser()
     }
 
@@ -139,7 +138,7 @@ object Repo {
 
     /** Mengirim pendaftaran karyawan baru (status pending, menunggu persetujuan HR). */
     suspend fun createEmployee(uid: String, data: Map<String, Any?>) {
-        val payload = JSONObject(data)
+        val payload = JSONObject(data).put("portal", "sc")
         Api.call("daftar", payload)
     }
 

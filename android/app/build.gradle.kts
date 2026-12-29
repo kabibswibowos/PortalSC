@@ -12,8 +12,8 @@ android {
         applicationId = "com.belgindo.sc"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         fun buildConfigString(name: String): String {
             val value = System.getenv(name).orEmpty()
             return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
@@ -74,6 +74,7 @@ dependencies {
 
     // Appwrite
     implementation("io.appwrite:sdk-for-android:11.4.0")
+    implementation("androidx.browser:browser:1.8.0")
 
     // Google Credentials
     implementation("androidx.credentials:credentials:1.5.0")
