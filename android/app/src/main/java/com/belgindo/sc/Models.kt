@@ -194,7 +194,7 @@ data class ScPerson(
             izinTerlambat -> "Izin terlambat"
             else -> "Belum absen"
         }
-    val belumDirekap: Boolean get() = masuk == null
+    val belumDirekap: Boolean get() = masuk == null || pulang == null
 }
 
 /** Karyawan akun absen online untuk pemantauan Security (hanya melihat). */

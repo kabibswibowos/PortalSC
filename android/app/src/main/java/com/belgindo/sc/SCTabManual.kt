@@ -37,6 +37,12 @@ private fun mnt(t: String): Int? = runCatching {
     p[0].toInt() * 60 + p[1].toInt()
 }.getOrNull()
 
+private fun effectiveShiftMinute(start: String, end: String, now: Int): Int {
+    val s = mnt(start) ?: return now
+    val e = mnt(end) ?: return now
+    return if (e <= s && now <= e) now + 1440 else now
+}
+
 /** Menit-dalam-hari ke "HH:mm" (aman untuk nilai negatif / lebih dari 24 jam). */
 private fun jam(m: Int): String {
     val n = ((m % 1440) + 1440) % 1440
@@ -196,15 +202,16 @@ internal fun ManualTab(
                 busyKey = busyId,
                 onMasuk = {
                     val start = mnt(p.scheduleStart) ?: 0
-                    val now = currentTime.hour * 60 + currentTime.minute
+                    val now = effectiveShiftMinute(p.scheduleStart, p.scheduleEnd, currentTime.hour * 60 + currentTime.minute)
                     if (now > start + 5) {
                         konfirmasi = p to "Melewati jadwal masuk (${p.scheduleStart}). Aktifkan toggle Masuk sekarang pukul ${currentTime.format(Hm)}?"
                     } else catat(p, "masuk")
                 },
                 onPulang = {
                     val end = mnt(p.scheduleEnd) ?: 0
-                    val now = currentTime.hour * 60 + currentTime.minute
-                    if (now > end + batasLembur) lemburAsk = p
+                    val now = effectiveShiftMinute(p.scheduleStart, p.scheduleEnd, currentTime.hour * 60 + currentTime.minute)
+                    val endEffective = if (end <= (mnt(p.scheduleStart) ?: end)) end + 1440 else end
+                    if (now > endEffective + batasLembur) lemburAsk = p
                     else catat(p, "pulang")
                 },
                 onIzin = { izinFor = p }
@@ -312,8 +319,10 @@ private fun ScPersonCard(
 ) {
     val startM = mnt(p.scheduleStart)
     val endM = mnt(p.scheduleEnd)
-    val masukOpen = startM != null && nowMinutes >= startM - 60
-    val pulangOpen = endM != null && nowMinutes >= endM - 5
+    val shiftNow = effectiveShiftMinute(p.scheduleStart, p.scheduleEnd, nowMinutes)
+    val endEffective = if (startM != null && endM != null && endM <= startM) endM + 1440 else endM
+    val masukOpen = startM != null && shiftNow >= startM - 60
+    val pulangOpen = endEffective != null && shiftNow >= endEffective - 5
     val masukBusy = busyKey == "${p.uid}|masuk"
     val pulangBusy = busyKey == "${p.uid}|pulang"
 
